@@ -8,6 +8,7 @@
   "plugins": [{ "type": "sentence-case" }],
   "packages": {
     ".": {
+      "initial-version": "0.2.0",
       "release-type": "simple",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": false,
