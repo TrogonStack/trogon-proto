@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/TrogonStack/trogon-proto/compare/trogon-proto@v0.18.0...trogon-proto@v0.18.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* Tag releases with the component and version ([#72](https://github.com/TrogonStack/trogon-proto/issues/72)) ([2dd13b8](https://github.com/TrogonStack/trogon-proto/commit/2dd13b8212262aae2953c912f2cfb11b4f0d9b1d))
+
 ## [0.18.0](https://github.com/TrogonStack/trogon-proto/compare/v0.17.0...v0.18.0) (2026-12-03)
 
 
