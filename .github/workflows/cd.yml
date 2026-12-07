@@ -25,7 +25,11 @@ jobs:
       - uses: bufbuild/buf-action@8f4a1456a0ab6a1eb80ba68e53832e6fcfacc16c # v1
         with:
           token: ${{ env.BUF_TOKEN }}
-          push: true
-          lint: false
-          format: false
-          breaking: false
+          setup_only: true
+
+      - name: Push to BSR
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${RELEASE_TAG##*@v}"
+          buf push --label "v${version}"
