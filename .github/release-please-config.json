@@ -5,9 +5,13 @@
     { "type": "fix", "section": "Bug Fixes", "hidden": false },
     { "type": "chore", "section": "Miscellaneous", "hidden": true }
   ],
+  "include-component-in-tag": true,
+  "include-v-in-tag": true,
+  "tag-separator": "@",
   "plugins": [{ "type": "sentence-case" }],
   "packages": {
     ".": {
+      "component": "trogon-proto",
       "initial-version": "0.2.0",
       "release-type": "simple",
       "bump-minor-pre-major": true,
@@ -15,9 +19,7 @@
       "draft": false,
       "draft-pull-request": false,
       "prerelease": false,
-      "changelog-path": "CHANGELOG.md",
-      "include-component-in-tag": false,
-      "include-v-in-tag": true
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
