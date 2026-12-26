@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/TrogonStack/trogon-proto/compare/trogon-proto@v0.18.0...trogon-proto@v0.19.0) (2026-12-26)
+
+
+### Features
+
+* **nats:** Support subject layouts and explicit RPC remapping ([#75](https://github.com/TrogonStack/trogon-proto/issues/75)) ([d6135e5](https://github.com/TrogonStack/trogon-proto/commit/d6135e5a7c7f6d01ea9c6a9a7091fbf048c0a443))
+
 ## [0.18.0](https://github.com/TrogonStack/trogon-proto/compare/v0.17.0...v0.18.0) (2026-12-03)
 
 
