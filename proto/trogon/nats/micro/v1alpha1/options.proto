@@ -19,12 +19,22 @@ enum ContentType {
   CONTENT_TYPE_JSON = 2;
 }
 
-// ServiceOptions defines service-level NATS Services metadata.
-message ServiceOptions {
-  // TODO: Enable when generators need explicit service naming controls.
-  // optional string endpoint_prefix = 1;
-  // optional string name = 2;
+// SubjectLayout determines the published subject for each RPC. Use the
+// original protobuf names, preserving case across generated languages.
+enum SubjectLayout {
+  // Keep the binding's existing subject convention.
+  SUBJECT_LAYOUT_UNSPECIFIED = 0;
 
+  // Join the configured prefix, unqualified service name and RPC name with dots.
+  SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD = 1;
+
+  // Join the protobuf package and RPC name with a dot. Requires a nonempty
+  // package and unique RPC names across services sharing that subject space.
+  SUBJECT_LAYOUT_PACKAGE_METHOD = 2;
+}
+
+// ServiceOptions describes service discovery and the NATS RPC wire contract.
+message ServiceOptions {
   // version is the NATS Services discovery version. If unset, generators use
   // their configured default.
   optional string version = 3;
@@ -41,20 +51,27 @@ message ServiceOptions {
   // payloads. If unset, generators support CONTENT_TYPE_PROTOBUF and
   // CONTENT_TYPE_JSON.
   ContentType content_type = 6;
+
+  // subject_layout applies to all endpoints and leaves discovery names intact.
+  // Clients and servers must reject unrecognized layouts before routing.
+  SubjectLayout subject_layout = 7;
 }
 
-// MethodOptions defines method-level NATS endpoint metadata.
+// MethodOptions describes endpoint discovery and server stream completion.
 message MethodOptions {
-  // TODO: Enable when generators need explicit endpoint naming controls.
-  // optional string endpoint_name = 1;
-  // optional string endpoint_subject = 2;
-
   // metadata is copied into endpoint discovery metadata.
   map<string, string> metadata = 3;
+
+  // stream_end_header names a NATS header for server-streaming RPCs only.
+  // When set, use a nonempty header name. The final reply sets it to "true".
+  // Check Nats-Service-Error-Code first. A successful final reply carries
+  // no stream item, even for an empty stream. If unset, this option defines
+  // no completion protocol.
+  optional string stream_end_header = 4;
 }
 
 extend google.protobuf.ServiceOptions {
-  // service specifies NATS Services metadata for a protobuf service.
+  // service specifies the NATS contract for a protobuf service.
   //
   // Example:
   //
@@ -67,7 +84,7 @@ extend google.protobuf.ServiceOptions {
 }
 
 extend google.protobuf.MethodOptions {
-  // method specifies NATS endpoint metadata for a protobuf RPC method.
+  // method specifies the NATS contract for a protobuf RPC method.
   //
   // Example:
   //

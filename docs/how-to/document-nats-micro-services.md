@@ -2,7 +2,7 @@
 
 Use `trogon.nats.micro.v1alpha1` options when a protobuf service should also describe its NATS Services contract.
 
-These annotations describe the proto contract. They do not create a runtime service by themselves, and they do not require a Go generator. A generator can map the same descriptor metadata onto `github.com/nats-io/nats.go/micro`, another NATS client, or a non-Go runtime.
+Clients and servers can read the same options from protobuf descriptors. A runtime still has to register the endpoints, send requests and process replies.
 
 ## Annotate a Service
 
@@ -17,6 +17,7 @@ service OrderService {
     version: "1.0.0"
     description: "Order command and query endpoints"
     metadata: { key: "owner" value: "orders" }
+    subject_layout: SUBJECT_LAYOUT_PACKAGE_METHOD
   };
 
   rpc GetOrder(GetOrderRequest) returns (Order) {
@@ -24,22 +25,48 @@ service OrderService {
       metadata: { key: "operation" value: "read" }
     };
   }
+
+  rpc WatchOrders(WatchOrdersRequest) returns (stream Order) {
+    option (trogon.nats.micro.v1alpha1.method) = {
+      stream_end_header: "Orders-Stream-End"
+    };
+  }
 }
+
+message GetOrderRequest {}
+message WatchOrdersRequest {}
+message Order {}
 ```
 
 The service discovery name defaults to `OrderService`, and the endpoint name defaults to the protobuf RPC method name.
 
 `version`, `description`, and `metadata` are service discovery metadata. They are not extra subject segments.
 
-## Configure Discovery Metadata
+## Derive the request subject
 
-Use service options to describe NATS service discovery metadata.
+Read `subject_layout` from the service. Use the original protobuf names, including case, even when a language generator exposes `getOrder` or `get_order`.
 
-- `metadata` is copied into service discovery metadata.
+| Layout | Subject for `GetOrder` |
+| --- | --- |
+| `SUBJECT_LAYOUT_UNSPECIFIED` or omitted | Keep the existing binding's convention. |
+| `SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD` | With the configured prefix `shop.v1`, publish to `shop.v1.OrderService.GetOrder`. |
+| `SUBJECT_LAYOUT_PACKAGE_METHOD` | Use `acme.orders.v1.GetOrder` directly from the package and method descriptors. |
 
-Use method options only for endpoint-specific metadata.
+The prefix comes from deployment configuration. For the package layout, require a nonempty protobuf package and check for duplicate RPC names among services sharing the same subjects. Reject unknown layouts before publishing or subscribing. Upgrade both ends to understand a layout before relying on it. An older reader can ignore a new field.
 
-- `metadata` is copied into endpoint discovery metadata.
+Keep discovery metadata separate. Service `metadata` is copied to service discovery and method `metadata` to endpoint discovery. The subject layout leaves both discovery names unchanged.
+
+## Finish a server stream
+
+For `WatchOrders`, send one request to `acme.orders.v1.WatchOrders` with a private reply inbox. Each data reply carries one encoded `Order`. The server sends one final reply with `Orders-Stream-End: true`, even if it produced zero orders.
+
+Check each reply in order.
+
+1. If `Nats-Service-Error-Code` is present, report the service error, even when the end header is also present.
+2. If the configured header has the value `true`, finish successfully without yielding another item.
+3. Otherwise, decode one output message. An empty payload can encode a valid protobuf message.
+
+Set `stream_end_header` only on a server-streaming method. Use a valid, nonempty NATS header name distinct from the service error and content type headers. An absent option leaves completion unspecified. A client that requires this convention must reject that stream before sending the request. A lost connection before the final reply interrupts the stream.
 
 ## Signal Payload Format
 
