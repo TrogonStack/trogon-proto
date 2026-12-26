@@ -19,12 +19,22 @@ enum ContentType {
   CONTENT_TYPE_JSON = 2;
 }
 
-// ServiceOptions defines service-level NATS Services metadata.
-message ServiceOptions {
-  // TODO: Enable when generators need explicit service naming controls.
-  // optional string endpoint_prefix = 1;
-  // optional string name = 2;
+// SubjectLayout derives a request subject from the original protobuf names,
+// preserving case.
+enum SubjectLayout {
+  // Keep the binding's existing subject convention.
+  SUBJECT_LAYOUT_UNSPECIFIED = 0;
 
+  // Join the configured prefix, unqualified service name and RPC name with dots.
+  SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD = 1;
+
+  // Join the nonempty protobuf package and RPC name with a dot.
+  // Remap any collisions with endpoint_subjects.
+  SUBJECT_LAYOUT_PACKAGE_METHOD = 2;
+}
+
+// ServiceOptions describes service discovery and the NATS RPC wire contract.
+message ServiceOptions {
   // version is the NATS Services discovery version. If unset, generators use
   // their configured default.
   optional string version = 3;
@@ -41,38 +51,48 @@ message ServiceOptions {
   // payloads. If unset, generators support CONTENT_TYPE_PROTOBUF and
   // CONTENT_TYPE_JSON.
   ContentType content_type = 6;
+
+  // subject_layouts lists the allowed layouts for RPCs without explicit
+  // endpoint_subjects. An empty list keeps the binding's convention.
+  // Reject unknown layouts. Order has no meaning. A client must resolve one
+  // subject before publishing. Reject ambiguous choices instead of guessing.
+  repeated SubjectLayout subject_layouts = 7;
 }
 
-// MethodOptions defines method-level NATS endpoint metadata.
+// MethodOptions describes endpoint routing and discovery.
 message MethodOptions {
-  // TODO: Enable when generators need explicit endpoint naming controls.
-  // optional string endpoint_name = 1;
-  // optional string endpoint_subject = 2;
+  // endpoint_subjects replaces all derived subjects for this RPC when nonempty.
+  // Each entry must be a concrete, nonempty publishable subject. An empty list
+  // inherits subject_layouts. Order has no meaning. A client must select one
+  // subject or reject the call. Never publish to every entry.
+  repeated string endpoint_subjects = 2;
 
   // metadata is copied into endpoint discovery metadata.
   map<string, string> metadata = 3;
 }
 
 extend google.protobuf.ServiceOptions {
-  // service specifies NATS Services metadata for a protobuf service.
+  // service specifies the NATS contract for a protobuf service.
   //
   // Example:
   //
   //   service OrderService {
   //     option (trogon.nats.micro.v1alpha1.service) = {
   //       version: "1.0.0"
+  //       subject_layouts: [SUBJECT_LAYOUT_PACKAGE_METHOD]
   //     };
   //   }
   optional ServiceOptions service = 870014;
 }
 
 extend google.protobuf.MethodOptions {
-  // method specifies NATS endpoint metadata for a protobuf RPC method.
+  // method specifies the NATS contract for a protobuf RPC method.
   //
   // Example:
   //
   //   rpc GetOrder(GetOrderRequest) returns (Order) {
   //     option (trogon.nats.micro.v1alpha1.method) = {
+  //       endpoint_subjects: ["orders.get"]
   //       metadata: { key: "operation" value: "read" }
   //     };
   //   }
