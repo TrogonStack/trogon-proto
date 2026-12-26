@@ -19,8 +19,8 @@ enum ContentType {
   CONTENT_TYPE_JSON = 2;
 }
 
-// SubjectLayout derives a request subject for RPCs without an explicit
-// endpoint_subject. Use the original protobuf names, preserving case.
+// SubjectLayout derives a request subject from the original protobuf names,
+// preserving case.
 enum SubjectLayout {
   // Keep the binding's existing subject convention.
   SUBJECT_LAYOUT_UNSPECIFIED = 0;
@@ -29,7 +29,7 @@ enum SubjectLayout {
   SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD = 1;
 
   // Join the nonempty protobuf package and RPC name with a dot.
-  // Remap any collisions with endpoint_subject.
+  // Remap any collisions with endpoint_subjects.
   SUBJECT_LAYOUT_PACKAGE_METHOD = 2;
 }
 
@@ -52,18 +52,20 @@ message ServiceOptions {
   // CONTENT_TYPE_JSON.
   ContentType content_type = 6;
 
-  // subject_layout supplies the service default and leaves discovery names
-  // intact. Reject unrecognized layouts before routing.
-  SubjectLayout subject_layout = 7;
+  // subject_layouts lists the allowed layouts for RPCs without explicit
+  // endpoint_subjects. An empty list keeps the binding's convention.
+  // Reject unknown layouts. Order has no meaning. A client must resolve one
+  // subject before publishing. Reject ambiguous choices instead of guessing.
+  repeated SubjectLayout subject_layouts = 7;
 }
 
 // MethodOptions describes endpoint routing and discovery.
 message MethodOptions {
-  // endpoint_subject replaces the entire derived request subject for this RPC.
-  // Use one concrete publishable subject, without wildcards or a template.
-  // An explicitly empty or invalid value is an error. If absent, derive the
-  // subject from the service layout. Validate the final subject in either case.
-  optional string endpoint_subject = 2;
+  // endpoint_subjects replaces all derived subjects for this RPC when nonempty.
+  // Each entry must be a concrete, nonempty publishable subject. An empty list
+  // inherits subject_layouts. Order has no meaning. A client must select one
+  // subject or reject the call. Never publish to every entry.
+  repeated string endpoint_subjects = 2;
 
   // metadata is copied into endpoint discovery metadata.
   map<string, string> metadata = 3;
@@ -77,6 +79,7 @@ extend google.protobuf.ServiceOptions {
   //   service OrderService {
   //     option (trogon.nats.micro.v1alpha1.service) = {
   //       version: "1.0.0"
+  //       subject_layouts: [SUBJECT_LAYOUT_PACKAGE_METHOD]
   //     };
   //   }
   optional ServiceOptions service = 870014;
@@ -89,7 +92,7 @@ extend google.protobuf.MethodOptions {
   //
   //   rpc GetOrder(GetOrderRequest) returns (Order) {
   //     option (trogon.nats.micro.v1alpha1.method) = {
-  //       endpoint_subject: "orders.get"
+  //       endpoint_subjects: ["orders.get"]
   //       metadata: { key: "operation" value: "read" }
   //     };
   //   }
