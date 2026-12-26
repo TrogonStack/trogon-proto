@@ -19,8 +19,8 @@ enum ContentType {
   CONTENT_TYPE_JSON = 2;
 }
 
-// SubjectLayout determines the published subject for each RPC. Use the
-// original protobuf names, preserving case across generated languages.
+// SubjectLayout derives a request subject for RPCs without an explicit
+// endpoint_subject. Use the original protobuf names, preserving case.
 enum SubjectLayout {
   // Keep the binding's existing subject convention.
   SUBJECT_LAYOUT_UNSPECIFIED = 0;
@@ -28,8 +28,8 @@ enum SubjectLayout {
   // Join the configured prefix, unqualified service name and RPC name with dots.
   SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD = 1;
 
-  // Join the protobuf package and RPC name with a dot. Requires a nonempty
-  // package and unique RPC names across services sharing that subject space.
+  // Join the nonempty protobuf package and RPC name with a dot.
+  // Remap any collisions with endpoint_subject.
   SUBJECT_LAYOUT_PACKAGE_METHOD = 2;
 }
 
@@ -52,22 +52,21 @@ message ServiceOptions {
   // CONTENT_TYPE_JSON.
   ContentType content_type = 6;
 
-  // subject_layout applies to all endpoints and leaves discovery names intact.
-  // Clients and servers must reject unrecognized layouts before routing.
+  // subject_layout supplies the service default and leaves discovery names
+  // intact. Reject unrecognized layouts before routing.
   SubjectLayout subject_layout = 7;
 }
 
-// MethodOptions describes endpoint discovery and server stream completion.
+// MethodOptions describes endpoint routing and discovery.
 message MethodOptions {
+  // endpoint_subject replaces the entire derived request subject for this RPC.
+  // Use one concrete publishable subject, without wildcards or a template.
+  // An explicitly empty or invalid value is an error. If absent, derive the
+  // subject from the service layout. Validate the final subject in either case.
+  optional string endpoint_subject = 2;
+
   // metadata is copied into endpoint discovery metadata.
   map<string, string> metadata = 3;
-
-  // stream_end_header names a NATS header for server-streaming RPCs only.
-  // When set, use a nonempty header name. The final reply sets it to "true".
-  // Check Nats-Service-Error-Code first. A successful final reply carries
-  // no stream item, even for an empty stream. If unset, this option defines
-  // no completion protocol.
-  optional string stream_end_header = 4;
 }
 
 extend google.protobuf.ServiceOptions {
@@ -90,6 +89,7 @@ extend google.protobuf.MethodOptions {
   //
   //   rpc GetOrder(GetOrderRequest) returns (Order) {
   //     option (trogon.nats.micro.v1alpha1.method) = {
+  //       endpoint_subject: "orders.get"
   //       metadata: { key: "operation" value: "read" }
   //     };
   //   }

@@ -26,25 +26,26 @@ service OrderService {
     };
   }
 
-  rpc WatchOrders(WatchOrdersRequest) returns (stream Order) {
+  rpc GetOrderHistory(GetOrderHistoryRequest) returns (OrderHistory) {
     option (trogon.nats.micro.v1alpha1.method) = {
-      stream_end_header: "Orders-Stream-End"
+      endpoint_subject: "orders.history"
     };
   }
 }
 
 message GetOrderRequest {}
-message WatchOrdersRequest {}
+message GetOrderHistoryRequest {}
 message Order {}
+message OrderHistory {}
 ```
 
 The service discovery name defaults to `OrderService`, and the endpoint name defaults to the protobuf RPC method name.
 
-`version`, `description`, and `metadata` are service discovery metadata. They are not extra subject segments.
+Service `version`, `description` and `metadata` describe the service in discovery. Method `metadata` describes the endpoint. Neither contributes subject tokens.
 
 ## Derive the request subject
 
-Read `subject_layout` from the service. Use the original protobuf names, including case, even when a language generator exposes `getOrder` or `get_order`.
+Use `subject_layout` to derive the subject for every method without an override. Use the original protobuf names, including case, even when a language generator exposes `getOrder` or `get_order`.
 
 | Layout | Subject for `GetOrder` |
 | --- | --- |
@@ -52,21 +53,19 @@ Read `subject_layout` from the service. Use the original protobuf names, includi
 | `SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD` | With the configured prefix `shop.v1`, publish to `shop.v1.OrderService.GetOrder`. |
 | `SUBJECT_LAYOUT_PACKAGE_METHOD` | Use `acme.orders.v1.GetOrder` directly from the package and method descriptors. |
 
-The prefix comes from deployment configuration. For the package layout, require a nonempty protobuf package and check for duplicate RPC names among services sharing the same subjects. Reject unknown layouts before publishing or subscribing. Upgrade both ends to understand a layout before relying on it. An older reader can ignore a new field.
+For the prefix layout, supply the prefix through deployment configuration. For the package layout, require a nonempty protobuf package. Reject unknown layouts before routing.
 
-Keep discovery metadata separate. Service `metadata` is copied to service discovery and method `metadata` to endpoint discovery. The subject layout leaves both discovery names unchanged.
+## Remap one method
 
-## Finish a server stream
+Set `method.endpoint_subject` when a derived name is too long, collides with another RPC, or needs to match an existing endpoint. In the example, `GetOrderHistory` uses exactly `orders.history` under either layout. The service prefix, package and method name contribute no additional tokens. The RPC name and its input and output types stay the same.
 
-For `WatchOrders`, send one request to `acme.orders.v1.WatchOrders` with a private reply inbox. Each data reply carries one encoded `Order`. The server sends one final reply with `Orders-Stream-End: true`, even if it produced zero orders.
+Clients and servers must resolve the same concrete subject for each method.
 
-Check each reply in order.
+1. If the method sets `endpoint_subject`, use its literal value. Otherwise derive the subject from the service layout. An explicitly empty override is an error.
+2. Validate the resolved subject before sending requests or registering endpoints. Reject empty tokens, whitespace, wildcards and names that exceed the deployment's token or byte limits. Never silently truncate a subject.
+3. Check for collisions between distinct RPCs in the same subject space, including collisions between an override and a derived name. Align publish and subscribe permissions with the resolved subjects.
 
-1. If `Nats-Service-Error-Code` is present, report the service error, even when the end header is also present.
-2. If the configured header has the value `true`, finish successfully without yielding another item.
-3. Otherwise, decode one output message. An empty payload can encode a valid protobuf message.
-
-Set `stream_end_header` only on a server-streaming method. Use a valid, nonempty NATS header name distinct from the service error and content type headers. An absent option leaves completion unspecified. A client that requires this convention must reject that stream before sending the request. A lost connection before the final reply interrupts the stream.
+Publish each request once. During a migration, a server can temporarily accept both subjects while clients upgrade. Older readers may ignore new options, so check both sides before retiring the old route.
 
 ## Signal Payload Format
 

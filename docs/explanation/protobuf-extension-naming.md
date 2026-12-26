@@ -115,7 +115,7 @@ trogon/error/v1alpha1/options.proto
 
 trogon/nats/micro/v1alpha1/options.proto
 ├─ ServiceOptions        { version, description, metadata, content_type, subject_layout } → service (870014)
-└─ MethodOptions         { metadata, stream_end_header } → method (870015)
+└─ MethodOptions         { endpoint_subject, metadata } → method (870015)
 ```
 
 ## Field Number Ranges
