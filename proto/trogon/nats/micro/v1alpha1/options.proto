@@ -52,19 +52,22 @@ message ServiceOptions {
   // CONTENT_TYPE_JSON.
   ContentType content_type = 6;
 
-  // subject_layouts lists the allowed layouts for RPCs without explicit
-  // endpoint_subjects. An empty list keeps the binding's convention.
-  // Reject unknown layouts. Order has no meaning. A client must resolve one
-  // subject before publishing. Reject ambiguous choices instead of guessing.
+  // subject_layouts derives a set of subjects for each RPC without overrides.
+  // An empty list uses the binding's default layout. Reject unknown layouts.
+  // The server binds every distinct subject to the same RPC. Clients follow
+  // the selection rules in MethodOptions.endpoint_subjects.
   repeated SubjectLayout subject_layouts = 7;
 }
 
 // MethodOptions describes endpoint routing and discovery.
 message MethodOptions {
   // endpoint_subjects replaces all derived subjects for this RPC when nonempty.
-  // Each entry must be a concrete, nonempty publishable subject. An empty list
-  // inherits subject_layouts. Order has no meaning. A client must select one
-  // subject or reject the call. Never publish to every entry.
+  // An empty list inherits the service layouts. Validate every subject as a
+  // concrete publish address. Order has no meaning and duplicates count once.
+  // The server registers the same handler on every distinct subject. Reject
+  // subjects shared by different RPCs in the same routing namespace.
+  // Clients publish once to the sole subject or explicitly select one member
+  // of the set. Reject ambiguous or undeclared choices before publishing.
   repeated string endpoint_subjects = 2;
 
   // metadata is copied into endpoint discovery metadata.
@@ -79,7 +82,7 @@ extend google.protobuf.ServiceOptions {
   //   service OrderService {
   //     option (trogon.nats.micro.v1alpha1.service) = {
   //       version: "1.0.0"
-  //       subject_layouts: [SUBJECT_LAYOUT_PACKAGE_METHOD]
+  //       subject_layouts: [SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD, SUBJECT_LAYOUT_PACKAGE_METHOD]
   //     };
   //   }
   optional ServiceOptions service = 870014;
@@ -92,7 +95,7 @@ extend google.protobuf.MethodOptions {
   //
   //   rpc GetOrder(GetOrderRequest) returns (Order) {
   //     option (trogon.nats.micro.v1alpha1.method) = {
-  //       endpoint_subjects: ["orders.get"]
+  //       endpoint_subjects: ["orders.get", "legacy.orders.get"]
   //       metadata: { key: "operation" value: "read" }
   //     };
   //   }
