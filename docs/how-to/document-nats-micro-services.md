@@ -17,7 +17,10 @@ service OrderService {
     version: "1.0.0"
     description: "Order command and query endpoints"
     metadata: { key: "owner" value: "orders" }
-    subject_layouts: [SUBJECT_LAYOUT_PACKAGE_METHOD]
+    subject_layouts: [
+      SUBJECT_LAYOUT_PREFIX_SERVICE_METHOD,
+      SUBJECT_LAYOUT_PACKAGE_METHOD
+    ]
   };
 
   rpc GetOrder(GetOrderRequest) returns (Order) {
@@ -28,7 +31,7 @@ service OrderService {
 
   rpc GetOrderHistory(GetOrderHistoryRequest) returns (OrderHistory) {
     option (trogon.nats.micro.v1alpha1.method) = {
-      endpoint_subjects: ["orders.history"]
+      endpoint_subjects: ["orders.history", "legacy.orders.history"]
     };
   }
 }
@@ -39,7 +42,7 @@ message Order {}
 message OrderHistory {}
 ```
 
-The service discovery name defaults to `OrderService`, and the endpoint name defaults to the protobuf RPC method name.
+The service discovery name defaults to `OrderService`. A method with one subject uses the RPC name as the default endpoint name. For multiple subjects, use the subject in discovery to identify each route.
 
 Service `version`, `description` and `metadata` describe the service in discovery. Method `metadata` describes the endpoint. Neither contributes subject tokens.
 
@@ -57,21 +60,26 @@ For the prefix layout, supply the prefix through deployment configuration. For t
 
 ## Remap one method
 
-Set `method.endpoint_subjects` when a derived name is too long, collides with another RPC, or needs to match an existing endpoint. A nonempty list replaces all derived subjects for that method. In the example, `GetOrderHistory` uses exactly `orders.history` under either layout. The service prefix, package and method name contribute no additional tokens. The RPC name and its input and output types stay the same.
+Set `method.endpoint_subjects` when a derived name is too long, collides with another RPC, or needs to match an existing endpoint. A nonempty list replaces all derived subjects for that method. In the example, `GetOrderHistory` accepts `orders.history` and `legacy.orders.history`. Neither layout adds another subject. The RPC name and its input and output types stay the same.
 
 Omitting `endpoint_subjects` or setting it to `[]` inherits the service layouts. An empty string inside the list, as in `[""]`, is invalid.
 
-## Select one subject per request
+## Register every subject on the server
 
-The lists declare available routes. Their order carries no priority. Resolve the route when generating the client or configuring the binding. The lists live in the protobuf descriptors and add no bytes to an RPC payload.
+Resolve and validate all routes before registering the service. With the prefix `shop.v1`, the example produces these registrations.
 
-1. Use the sole candidate automatically. If several remain, require an explicit selection by value. Reject an ambiguous or undeclared choice before publishing. Bindings that support only one choice can enforce at most one entry per list in a lint rule.
-1. Validate concrete subjects before sending requests or registering endpoints. Reject empty tokens, whitespace, wildcards and names that exceed the deployment's token or byte limits. Never truncate a subject.
-1. Reject collisions between distinct RPCs in the same subject space. Register each subject at most once per handler and align publish and subscribe permissions with each active route.
+| Handler | Subjects |
+| --- | --- |
+| `GetOrder` | `shop.v1.OrderService.GetOrder`, `acme.orders.v1.GetOrder` |
+| `GetOrderHistory` | `orders.history`, `legacy.orders.history` |
 
-For example, a binding that supports aliases can use `endpoint_subjects: ["orders.history", "legacy.orders.history"]` during a migration. Configure the server to accept both names for the same handler, then move clients to `orders.history`. Older clients may ignore the options and keep using their original subject. Retire the old subscription and its grants after the last old client moves.
+Register the same handler once per distinct subject. Reject a subject claimed by different RPCs in the same subject space. On both ends, reject empty tokens, whitespace, control characters, wildcards and subjects that exceed the deployment's token or byte limits. Grant access to each active route.
 
-Each client publishes once. Never send a request to every alias or switch subjects after a timeout. The original request may already have completed.
+## Select one subject on the client
+
+List order carries no priority. If only one distinct subject remains, use it automatically. Otherwise configure the client to choose a subject by value for each RPC. Reject a missing or undeclared choice before publishing. Never send a request to every subject or switch subjects after a timeout. The original request may already have completed.
+
+For example, select `orders.history` on new clients while older clients continue to use `legacy.orders.history`. Remove the old subject and its grants after the last old client moves.
 
 ## Signal Payload Format
 
